@@ -1,0 +1,69 @@
+name: Build Maya Android APK
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build debug APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Verify Android project files
+        run: |
+          test -x ./gradlew
+          test -f gradle/wrapper/gradle-wrapper.jar
+          test -f gradle/wrapper/gradle-wrapper.properties
+          test -f settings.gradle.kts
+          test -f app/build.gradle.kts
+          test -f app/src/main/AndroidManifest.xml
+          test -f app/src/main/java/com/mayaassistant/MainActivity.kt
+          test -f app/src/main/res/values/strings.xml
+          test -f app/src/main/res/values/styles.xml
+          test -f app/src/main/res/drawable/ic_maya.xml
+
+      - name: Verify Gradle Wrapper
+        run: ./gradlew --version
+
+      - name: Build debug APK
+        env:
+          MAYA_BACKEND_URL: ${{ vars.MAYA_BACKEND_URL }}
+        run: |
+          if [[ -n "${MAYA_BACKEND_URL:-}" ]]; then
+            ./gradlew --no-daemon clean :app:assembleDebug "-PmayaBackendUrl=$MAYA_BACKEND_URL"
+          else
+            ./gradlew --no-daemon clean :app:assembleDebug
+          fi
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: maya-ai-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
